@@ -1,0 +1,132 @@
+<!doctype html><meta charset=utf-8><title>矿大北京大物实验</title>
+<style>body{font:16px/1.8 system-ui;background:#eef4f6;color:#183344;max-width:760px;margin:5vh auto;padding:0 18px}section{background:white;padding:22px;border-radius:16px;margin:18px 0}button,a{display:inline-block;padding:9px 16px;background:#006963;border:0;color:white;text-decoration:none;border-radius:9px;font:inherit;cursor:pointer}textarea{display:block;width:98%;margin:10px 0;font:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere}strong{color:#995104}button:disabled{opacity:.45}</style>
+<h1>矿大北京大物实验</h1>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>select,input{max-width:100%;padding:7px;font:inherit;box-sizing:border-box}input[type=url],input[type=password],input[type=text]{width:100%}small{color:#526673}section{overflow-wrap:anywhere}summary{cursor:pointer;color:#006963}</style>
+<small>学生自用工具　·　大物上 / 下　·　仅预览回填，不代提交</small>
+<section id=setup>将这个按钮拖进 Chrome 收藏栏　<a id=mark draggable=true>物理实验 AI</a>
+<p>打开学校的报告并展开所有栏目，点刚才的收藏，再点「打开本机 AI 助手」。如果窗口没有收到题目，可以导入书签或旧版助手导出的题目。</p>
+导入题目 JSON　<input type=file id=pick accept=".json"></section>
+<section id=form hidden><b id=title></b>
+<details><summary>查看将发送的题目及编号</summary><pre id=preview></pre></details>
+<p>学期 <select id=term><option>大物下</option><option>大物上</option></select>
+<select id=course><option value="">自带课件</option></select></p>
+<p id=brief></p>
+<label>补充课件（大物上请自备）<br><input type=file id=lecture multiple accept=".pptx,.pdf,.txt,.jpg,.png"></label>
+<p>实验记录和题目截图<br><input id=files type=file multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.csv"></p>
+<small>文件合计最多 18 MB。PPTX 和 PDF 仅读取文字，公式、图表、〔图〕请另附截图。旧 PPT 请转 PPTX。先遮挡姓名、学号和签名。</small>
+<textarea rows=3 id=note placeholder="数据、单位、仪器精度或老师要求"></textarea>
+<select id=mode><option value=codex>使用 Codex</option><option value=chat>使用自己的 AI</option><option value=api>连接 API</option></select>
+<div id=offline>
+<p id=tip></p>
+<button id=exportTask>准备任务</button> <a hidden id=download style="display:none">下载任务</a>
+<textarea id=task readonly hidden rows=5 placeholder="准备后可复制文本"></textarea>
+<p>粘贴 AI 返回的 JSON 或选择答案文件</p>
+<input type=file id=answer accept=".json"><textarea id=reply rows=4></textarea><button id=check>校验并预览</button>
+</div>
+<div id=online hidden>
+完整接口地址<input type=url id=endpoint placeholder="https://example.org/v1/chat/completions">
+模型名称<input type=text id=model>
+密钥（仅本次请求使用）<input type=password id=secret autocomplete=off>
+<strong>点击发送会将题目、记录、课件内容和密钥交给你填写的服务商，可能计费。图片需要视觉模型。</strong>
+<br><button id=go>发送并分析</button></div>
+<div id=result role=status></div></section>
+<script src="/reader.js"></script><script>
+const el=id=>document.getElementById(id)
+el('mark').href='javascript:'+encodeURIComponent('('+assistant.toString()+')()')
+el('mark').onclick=e=>e.preventDefault()
+const catalog=[
+ ["弗兰克–赫兹实验","弗兰克|弗兰科|夫兰克|弗朗克|第一激发电位","按加速电压顺序找同类峰或谷，先核对是否漏峰。取跨 k 个间隔的电压差除以 k，再平均，或用峰序号拟合峰位。斜率给第一激发电势，激发能为 eΔU。接触电势会平移峰位。"],
+ ["磁滞回线与磁化曲线","磁滞|磁化曲线","按示波器格数乘各通道档位求 U₁、Uc，核对半幅与峰峰值。H=N₁U₁/(lR₁)，B=R₂CUc/(N₂S)。磁化曲线取各回线顶点，磁导率取 B/H，相对值再除 μ₀。剩磁读 H=0 处，矫顽力读 B=0 处。"],
+ ["等厚干涉 · 牛顿环与劈尖","等厚干涉|牛顿环|劈尖","牛顿环先左右相减求直径 D，反射暗环 R=(D²ₘ−D²ₙ)/(4λ(m−n))。空气劈尖相邻同类条纹厚度差 λ/2，跨多条时用间隔数求平均间距 Δx，丝径约 Lλ/(2Δx)。单向移动避免回程差。"],
+ ["分光计 · 光栅衍射","光栅","两游标各自与零级作最小圆周角差，再取平均。正入射 d sinθ=mλ，分左右、级次求值。斜入射先按图确定法线和角度正负，使用有符号方向正弦差。角分除以60，三角函数前转弧度。"],
+ ["电学元件伏安特性","伏安特性|伏安曲线","DH6102 实验仪。电流表内接测大电阻，外接测小电阻。灯泡用 U 为横轴、I 为纵轴，比较二次、幂和指数拟合，注明 R² 统计尺度。二极管正向外接、反向内接，保留反向负号，分区展示导通与击穿。"],
+ ["动力学法测杨氏模量","杨氏模量|杨氏弹性模量","悬丝位置改变会扰动共振频率，按要求作频率与悬点位置图，求基频弯曲振动节点附近频率。均匀圆棒自由弯曲基频近似 E=1.6067 mL³f²/d⁴，短粗棒核对修正因子。直径四次方对误差敏感。"],
+ ["波尔共振仪与受迫振动","波尔|受迫振动","同侧振幅跨 k 个周期时 β=ln(θᵢ/θᵢ₊ₖ)/(kT)。周期用总时长除周期数。频率 f=1/T，角频率 ω=2πf。按实际横轴画幅频和相频图，比较阻尼变化对峰高与峰宽的影响。"],
+ ["霍尔效应实验","霍尔效应","四次换向符号依表头确定，交替时 U_H=(U₁−U₂+U₃−U₄)/4。B=C Iₘ。固定磁场时由 U_H 对工作电流斜率乘 d/B，固定工作电流时由对励磁电流斜率乘 d/(C Iₛ)。统一 SI 单位，按题意选取载流子统计修正。"],
+ ["霍尔元件测圆线圈与亥姆霍兹线圈磁场","亥姆|亥穆|赫姆|圆线圈|线圈磁场","单圆线圈轴向 B=μ₀NIR²/[2(R²+x²)^(3/2)]。同向双线圈用 x=z±a/2 两项相加。比较间距 a 与半径 R，a=R 时中心附近较均匀。区分轴向、径向位置和固定位置的电流扫描。"],
+ ["分光计 · 三棱镜","三棱镜|最小偏向角","调望远镜、载物台和平行光管，转动棱镜寻找谱线折返点。两个游标分别求最小偏向角再平均。顶角注意反射法与自准直法几何关系不同。n=sin((A+δmin)/2)/sin(A/2)，记录光源谱线。"]
+]
+for(const [name] of catalog)el('course').add(new Option(name,name))
+function brief(){
+ const upper=el('term').selectedIndex===1
+ el('course').hidden=upper
+ el('brief').textContent=upper?'请上传本课程的 PPTX、PDF 或关键页截图。':catalog.find(c=>c[0]===el('course').value)?.[2]||'请选择讲义或上传自己的材料。'
+}
+el('term').onchange=el('course').onchange=brief
+el('mode').onchange=()=>{
+ const m=el('mode').value
+ el('online').hidden=m!=='api';el('offline').hidden=m==='api'
+ el('tip').textContent=(m==='codex'?'把下载的任务拖入 Codex，让它生成答案.json 和所需曲线。':'复制任务给自己的 AI，要求只返回 JSON。')+' 图片需另附，任务文件只包含文字。'
+}
+el('mode').onchange()
+function matchCourse(s){
+ for(const text of [s.title||'',(s.text||'').slice(0,1500)]){
+ const hit=catalog.filter(c=>new RegExp(c[1]).test(text.replace(/\s/g,'')))
+ if(hit.length)return hit.length===1?hit[0][0]:''
+ }
+ return ''
+}
+let sheet,source
+function show(s){
+ if(!s?.template||!Array.isArray(s.items)||!s.text)return alert('题目文件无效')
+ sheet=s;el('course').value=matchCourse(s);brief();el('form').hidden=false;el('setup').hidden=true;el('title').textContent=s.title+'　'+s.items.length+' 项'
+ el('preview').textContent=JSON.stringify(s,null,2)
+}
+el('pick').onchange=async()=>{try{show(JSON.parse(await el('pick').files[0].text()))}catch{alert('请选择题目 JSON')}}
+for(const p of [8000,8001]){
+ const site='https://10-25-77-60-'+p+'-p.vpn.cumtb.edu.cn:8118'
+ window.addEventListener('message',e=>{if(!sheet&&e.source===opener&&e.origin===site&&e.data?.sheet){source=site;show(e.data.sheet)}})
+}
+if(opener)opener.postMessage('ready','*')
+el('answer').onchange=async()=>{el('reply').value=await el('answer').files[0].text()}
+for(const [id,path] of [['go','/solve'],['exportTask','/export'],['check','/check']]){
+ el(id).onclick=async()=>{
+ const result=el('result'),refs=[...el('lecture').files],files=[...refs,...el('files').files],note=el('note').value.trim()
+ if(path!='/check'&&files.reduce((a,b)=>a+b.size,0)>18*1024**2)return alert('文件合计超过 18 MB')
+ el(id).disabled=true;result.textContent='处理中…'
+ try{
+ const docs=[]
+ for(const f of path==='/check'?[]:files){
+ const url=await new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)})
+ docs.push({lecture:refs.includes(f),ext:f.name.split('.').pop().toLowerCase(),data:url.split(',')[1]})
+ }
+ const data={docs,note,sheet,lecture:el('term').selectedIndex?'':el('course').value}
+ if(path==='/check')data.pack=JSON.parse(el('reply').value.trim().replace(/^```(?:json)?|```$/gi,''))
+ if(path==='/solve'){
+ for(const k of ['model','endpoint','secret'])data[k==='secret'?'key':k]=el(k).value.trim()
+ if(!data.model||!data.endpoint)throw Error('请填写接口和模型')
+ if(!confirm('请确认服务地址和要发送的材料：'+data.endpoint))return
+ el('secret').value=''
+ }
+ const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ const pack=await res.json()
+ if(pack.error)throw Error(pack.error)
+ if(path==='/export'){
+ const a=el('download')
+ el('task').value=(el('mode').value==='codex'?'请生成答案.json，按题目需要另存带单位的曲线 PNG。下列 JSON 格式要求适用于答案文件。\n':'')+pack.text
+ a.hidden=false;a.style.display='inline-block';a.download='任务-'+sheet.template+'.txt'
+ a.href=URL.createObjectURL(new Blob([el('task').value],{type:'text/plain'}))
+ result.textContent='任务已准备好，请下载或复制。请记得另附图片。';return
+ }
+ result.textContent=''
+ function add(tag,t){const n=document.createElement(tag);n.textContent=t;result.append(n);return n}
+ add('pre',pack.notes)
+ const pending=Object.entries(pack.review||{})
+ if(pending.length){
+ add('strong','以下改动或推算默认不回填，核对后勾选。')
+ for(const [key,reason] of pending){
+ const v=pack.answers[key]
+ delete pack.answers[key]
+ const row=add('p',key+'　'+v+'　'+reason)
+ const c=document.createElement('input');c.type='checkbox';row.prepend(c)
+ c.onchange=()=>{if(c.checked)pack.answers[key]=v;else delete pack.answers[key];refresh()}
+ }
+ }
+ if(source&&opener&&!opener.closed)add('button','送回报告页预览').onclick=()=>{opener.postMessage({pack},source);opener.focus()}
+ const a=add('a','备用下载答案');a.download='答案-'+sheet.template+'.json';const listing=add('pre','');function refresh(){if(a.hasAttribute('href'))URL.revokeObjectURL(a.href);a.href=URL.createObjectURL(new Blob([JSON.stringify(pack)],{type:'application/json'}))
+ listing.textContent=sheet.items.map(i=>i.key+'　'+(pack.answers[i.key]??'待确认')).join('\n')}refresh()
+ }catch(e){result.textContent=e.message}finally{el(id).disabled=false}
+}
+}
+</script>

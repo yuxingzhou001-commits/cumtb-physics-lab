@@ -1,0 +1,9 @@
+*
+!/.gitignore
+!/server.py
+!/index.html
+!/catalog.json
+!/reader.js
+!/README.md
+!/start.cmd
+!/test_lab.py
