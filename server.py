@@ -105,6 +105,10 @@ def validate(s,out):
     if not isinstance(answers,dict) or set(answers)-allowed:raise ValueError('模型返回的编号与表单不符，已停止回填。')
     return protect(s,out)
 class Handler(BaseHTTPRequestHandler):
+    @property
+    def host(self):
+        return '127.0.0.1:'+str(self.server.server_port)
+
     def send(self,body,mime='application/json',status=200):
         if not isinstance(body,bytes):body=json.dumps(body).encode()
         self.send_response(status)
@@ -115,13 +119,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
     def do_GET(self):
-        if self.headers.get('Host')!=HOST or self.path not in ('/','/reader.js','/status'):return self.send_error(404)
-        if self.path=='/status':return self.send({'ready':True})
+        if self.headers.get('Host')!=self.host or self.path not in ('/','/relay','/reader.js','/status'):return self.send_error(404)
+        if self.path=='/status':return self.send({'ready':True,'app':'cumtb-lab'})
         js=self.path=='/reader.js'
         self.send((ROOT/('reader.js' if js else 'index.html')).read_bytes(),'text/javascript' if js else 'text/html')
     def do_POST(self):
 
-        if self.path not in ('/solve','/export','/check') or self.headers.get('Host')!=HOST or self.headers.get('Origin')!='http://'+HOST or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
+        if self.path not in ('/solve','/export','/check') or self.headers.get('Host')!=self.host or self.headers.get('Origin')!='http://'+self.host or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
         try:
             n=int(self.headers.get('Content-Length',0))
             if not 0<n<27*1024**2:raise ValueError('请求大小不合适')
@@ -138,10 +142,34 @@ class Handler(BaseHTTPRequestHandler):
         except (urllib.error.URLError,TimeoutError):out={'error':'无法连接 API 或已超时，请检查网络。'}
         except Exception as e:out={'error':str(e) if type(e)==ValueError else '数据或响应格式异常，请核对文件。'}
         self.send(out)
-if __name__=='__main__':
-
-    with ThreadingHTTPServer(('127.0.0.1',18761),Handler) as server:
-        print('服务已启动 http://'+HOST+'，使用时请保留窗口，结束按 Ctrl+C。')
+def run():
+    import threading
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        try:
+            main=stack.enter_context(ThreadingHTTPServer(('127.0.0.1',18761),Handler))
+        except OSError:
+            try:
+                with urllib.request.urlopen('http://'+HOST+'/status',timeout=2) as response:
+                    if json.load(response).get('app')!='cumtb-lab':
+                        raise ValueError()
+            except Exception:
+                raise SystemExit('18761 端口不可用，请先退出旧版助手或占用该端口的程序。')
+            print('助手已运行，重新打开首页。')
+            webbrowser.open('http://'+HOST)
+            return
+        try:
+            legacy=stack.enter_context(ThreadingHTTPServer(('127.0.0.1',18762),Handler))
+        except OSError:
+            print('18762 已被占用，旧书签仍连接原服务。请使用本页新版书签。')
+        else:
+            threading.Thread(target=legacy.serve_forever,daemon=True).start()
+            stack.callback(legacy.shutdown)
+            print('旧书签兼容入口已启动 http://127.0.0.1:18762/relay')
+        print('助手已启动 http://'+HOST+'，请保留窗口，结束按 Ctrl+C。')
         webbrowser.open('http://'+HOST)
-        try:server.serve_forever()
+        try:main.serve_forever()
         except KeyboardInterrupt:pass
+
+if __name__=='__main__':
+    run()

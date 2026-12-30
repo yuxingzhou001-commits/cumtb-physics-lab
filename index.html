@@ -78,7 +78,14 @@ for(const p of [8000,8001]){
  const site='https://10-25-77-60-'+p+'-p.vpn.cumtb.edu.cn:8118'
  window.addEventListener('message',e=>{if(!sheet&&e.source===opener&&e.origin===site&&e.data?.sheet){source=site;show(e.data.sheet)}})
 }
-if(opener)opener.postMessage('ready','*')
+let attempts=0
+function handshake(){
+ if(!opener||sheet||opener.closed)return
+ if(attempts++<8){opener.postMessage('ready','*');setTimeout(handshake,600)}
+ else el('setup').prepend('未收到题目。请回到报告页导出题目 JSON，再从下方导入。')
+}
+handshake()
+if(location.protocol==='file:')el('setup').textContent='请先解压并双击 start.cmd 启动服务，再使用自动打开的网页。'
 el('answer').onchange=async()=>{el('reply').value=await el('answer').files[0].text()}
 for(const [id,path] of [['go','/solve'],['exportTask','/export'],['check','/check']]){
  el(id).onclick=async()=>{

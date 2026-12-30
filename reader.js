@@ -83,12 +83,13 @@ function assistant(demo=false){
  if(demo){const a=document.getElementById('sample');a.hidden=false;a.href=url({template:sheet.template,answers:{F1:'周期',F2:'20',F3:'2',F4:'是'},notes:'仅供练习'})}
  add('p','点击下方按钮选择数据。也可以手动导入答案 JSON。',main)
  const launch=add('button','打开本机 AI 助手',main)
- let win
+ const connection=add('p','请先双击 start.cmd 并保留运行窗口。',main)
+ let win,timer
  const origin='http://127.0.0.1:18761'
  const receive=ev=>{
  if(!host.isConnected){window.removeEventListener('message',receive);return}
  if(ev.source!==win||ev.origin!==origin)return
- if(ev.data==='ready')win.postMessage({sheet},origin)
+ if(ev.data==='ready'){clearTimeout(timer);connection.textContent='已连接本机，题目已发送。';win.postMessage({sheet},origin)}
  else if(ev.data?.pack){
  const dt=new DataTransfer()
  dt.items.add(new File([JSON.stringify(ev.data.pack)],'答案.json'))
@@ -96,7 +97,10 @@ function assistant(demo=false){
  }
  }
  window.addEventListener('message',receive)
- launch.onclick=()=>{win=window.open(origin+'/','_blank','width=820,height=900');if(!win)alert('请允许本次弹窗')}
+ launch.onclick=()=>{win=window.open(origin+'/','_blank','width=820,height=900');clearTimeout(timer)
+ if(!win){connection.textContent='弹窗被阻止，请允许弹窗或使用备用导出。';return}
+ connection.textContent='正在连接本机助手…'
+ timer=setTimeout(()=>{connection.textContent='未收到助手响应。请在本机解压后双击 start.cmd，保留窗口，再点打开本机 AI 助手。若弹窗隔离，请备用导出题目并在助手首页导入。'},4000)}
  const file=add('input','',main);file.type='file';file.accept='.json'
  const area=add('div','',main)
  const value=e=>clean(e.isContentEditable?e.textContent:e.value)

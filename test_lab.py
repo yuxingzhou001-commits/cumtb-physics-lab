@@ -39,3 +39,24 @@ class Tests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+class RelayTests(unittest.TestCase):
+    def test_legacy_route_and_origin(self):
+        from urllib.request import Request,urlopen
+        from urllib.error import HTTPError
+        with HTTPServer(('127.0.0.1',0),server.Handler) as http:
+            threading.Thread(target=http.serve_forever,daemon=True).start()
+            try:
+                url='http://127.0.0.1:%d'%http.server_port
+                with urlopen(url+'/relay') as r:
+                    self.assertIn(b'handshake()',r.read())
+                data=json.dumps(dict(sheet=sheet,docs=[],note='')).encode()
+                def export(origin):
+                    return urlopen(Request(url+'/export',data,{'Origin':origin,'Content-Type':'application/json'}))
+                with export(url) as r:
+                    self.assertIn('demo',json.load(r)['text'])
+                with self.assertRaises(HTTPError) as err:
+                    export('https://example.org')
+                self.assertEqual(err.exception.code,403)
+            finally:
+                http.shutdown()
